@@ -89,8 +89,14 @@
     const tag = el.tagName.toLowerCase();
     const rect = el.getBoundingClientRect();
 
+    const screenReaderOnly =
+      rect.width <= 2 && rect.height <= 2 &&
+      style.overflowX === 'hidden' && style.overflowY === 'hidden' &&
+      (style.position === 'absolute' || style.clip !== 'auto' || style.clipPath !== 'none');
+
     // Horizontal overflow
     if (
+      !screenReaderOnly &&
       horizontalOverflows.length < MAX_ITEMS &&
       el.clientWidth > 0 &&
       el.scrollWidth > el.clientWidth + 2 &&
@@ -111,7 +117,7 @@
       .filter((n) => n.nodeType === 3 && n.nodeValue && n.nodeValue.trim().length > 0)
       .map((n) => n.nodeValue.trim())
       .join(' ');
-    if (textClippings.length < MAX_ITEMS && directText.length > 0) {
+    if (!screenReaderOnly && textClippings.length < MAX_ITEMS && directText.length > 0) {
       const clippedY =
         el.clientHeight > 0 &&
         el.scrollHeight > el.clientHeight + 3 &&
