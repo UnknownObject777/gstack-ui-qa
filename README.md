@@ -91,6 +91,20 @@ node "$DRIVER" label --run <run_id> --finding F01 --verdict tp
 node "$DRIVER" stats
 ```
 
+### Compare a live screenshot with a local Figma reference
+
+Place the reference PNG inside the active run directory (for example
+`data/runs/<run_id>/figma/reference.png`). Provide its run-relative path with
+`--figma-screenshot figma/reference.png` on a screenshot-capturing
+`step` or on a `finding` whose `--screenshot` lies in the same run.
+Optionally pass `--figma-spec-diff-count <n>` to display a known difference count.
+No Figma API credentials or ingestion adapter are needed to compare local images.
+
+The offline report offers side-by-side, draggable swipe and onion-skin views
+when both PNGs exist in the run folder. Its image URLs are relative, so moving
+the complete folder keeps the comparison usable. This is unavailable in
+`dom_only`; records without both images keep their existing presentation.
+
 ## Open Agent Tasks (Contributions Welcome)
 
 All items below were observed directly during dogfooding. Each one is self-contained and ready for a single PR.

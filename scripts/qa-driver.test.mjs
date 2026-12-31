@@ -114,7 +114,7 @@ if (args[0] === 'snapshot') {
   function calls() {
     return fs.readFileSync(callsFile, 'utf8').trim().split('\n').map(JSON.parse);
   }
-  return { start, step, calls, env };
+  return { start, step, calls, env, invoke, run };
 }
 
 test('hybrid annotation returns refs from the same compact capture as its image', fixtureOptions, (t) => {
@@ -234,4 +234,27 @@ test('only visible browse labels survive the fold and cleanup removes them', (t)
   if (result.error?.code === 'ENOENT') return t.skip('Set CHROME_BIN to run this browser test');
   assert.equal(result.status, 0, result.stderr);
   assert.ok(result.stdout.includes('[[["@c2",90]],0,3800]'), result.stdout);
+});
+
+test('step and finding can attach a run-local Figma reference without an ingestion adapter', fixtureOptions, (t) => {
+  const { step, invoke, run, env } = driverFixture(t, 'hybrid');
+  const runDir = path.join(env.QA_DATA_DIR, 'runs', run);
+  fs.writeFileSync(path.join(runDir, 'reference.png'), 'synthetic image');
+  const frame = step('--action', 'noop', '--capture', 'both', '--figma-screenshot', 'reference.png', '--figma-spec-diff-count', '2');
+  invoke('finding', '--run', run, '--title', 'Mismatch', '--screenshot', frame.screenshot_path, '--figma-screenshot', 'reference.png');
+  const events = fs.readFileSync(path.join(env.QA_DATA_DIR, 'telemetry.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  const event = events.filter(e => e.event === 'step').at(-1);
+  assert.equal(event.figma_screenshot, 'reference.png');
+  assert.equal(event.figma_spec_diff_count, 2);
+  assert.equal(events.at(-1).figma_screenshot, 'reference.png');
+  assert.ok(!path.isAbsolute(events.at(-1).screenshot));
+});
+
+test('rejects invalid or outside comparison references and never attaches them in dom_only', fixtureOptions, (t) => {
+  const { step, env } = driverFixture(t, 'hybrid');
+  const outside = path.join(env.QA_DATA_DIR, 'outside.png');
+  fs.writeFileSync(outside, 'outside');
+  assert.throws(() => step('--action', 'noop', '--figma-screenshot', outside), /inside the run directory/);
+  const dom = driverFixture(t, 'dom_only');
+  assert.throws(() => dom.step('--action', 'noop', '--figma-screenshot', 'figma.png'), /dom_only/);
 });
