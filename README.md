@@ -129,7 +129,7 @@ All items below were observed directly during dogfooding. Each one is self-conta
   - *Fix*: Either capture once with unified flags, remap cleanly, or preserve the snapshot ref contract between text and annotated PNG.
   - *Check*: Automated check verifying text-snapshot ref IDs match the annotated call and remain clickable.
 
-- [ ] **Add first-class `qa-driver.mjs annotate` subcommand for defect red-box callouts**
+- [x] **Add first-class `qa-driver.mjs annotate` subcommand for defect red-box callouts** *(fixed in [#19](https://github.com/UnknownObject777/gstack-ui-qa/pull/19), closes #3)*
   - *Context*: Today, defect callout screenshots require ad-hoc `browse js` injection. Dogfooding proved two gotchas: smooth scrolling leaves `position:fixed` boxes at stale coordinates, and heavy background `requestAnimationFrame` / WebGL loops can stall headless rendering past 30s.
   - *Spec*: `node scripts/qa-driver.mjs annotate --run <id> --boxes '<json>'` (each box: `selector`, `label`, optional `color`), temporarily forces `scroll-behavior: auto !important`, optionally pauses `rAF`, scrolls target into view, injects fixed red boxes + badges, captures viewport PNG, removes overlays cleanly, and prints the saved PNG path.
   - *Check*: Local static HTML test fixture confirming clean DOM restoration after capture and accurate bounding-box placement under `scroll-behavior: smooth`.
@@ -157,9 +157,9 @@ Mirror the multi-host adapter layout used in [`smart-microbreak`](https://github
 
 Keep `scripts/` zero-dependency and treat Figma as an optional design baseline input (`FIGMA_TOKEN` env only; downloaded assets stay in gitignored `data/runs/<run_id>/figma/`):
 
-- [ ] [#13](https://github.com/UnknownObject777/gstack-ui-qa/issues/13) **Design-spec ingestion layer (`scripts/figma-fetch.mjs`)** — Normalize local PNG/JSON, Figma REST API (`GET /v1/files/:key/nodes` & `/v1/images/:key`), or host Figma MCP output into `design-spec.json` + `reference.png`.
+- [x] [#13](https://github.com/UnknownObject777/gstack-ui-qa/issues/13) **Design-spec ingestion layer (`scripts/figma-fetch.mjs`)** *(fixed in [#20](https://github.com/UnknownObject777/gstack-ui-qa/pull/20), closes #13)* — Normalize local PNG/JSON, Figma REST API (`GET /v1/files/:key/nodes` & `/v1/images/:key`), or host Figma MCP output into `design-spec.json` + `reference.png`.
 - [ ] [#14](https://github.com/UnknownObject777/gstack-ui-qa/issues/14) **Deterministic DOM vs. Figma style diff (`scripts/figma-diff.mjs`)** — Compare computed typography, color/contrast, radius, padding/gap, and box geometry with configurable tolerances before calling vision models.
-- [ ] [#15](https://github.com/UnknownObject777/gstack-ui-qa/issues/15) **Visual comparison view in `scripts/report-builder.mjs`** — Offline side-by-side, swipe slider, and onion-skin opacity overlay when a step or finding includes a Figma reference image.
+- [x] [#15](https://github.com/UnknownObject777/gstack-ui-qa/issues/15) **Visual comparison view in `scripts/report-builder.mjs`** *(fixed in [#21](https://github.com/UnknownObject777/gstack-ui-qa/pull/21), closes #15)* — Offline side-by-side, swipe slider, and onion-skin opacity overlay when a step or finding includes a Figma reference image.
 
 ### P2 — Nice to Have
 

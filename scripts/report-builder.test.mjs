@@ -28,7 +28,9 @@ function fixture(t, arm = 'hybrid') {
 
 test('steps and findings with both local images render their own comparison controls and portable URLs', (t) => {
   const { image, report, run } = fixture(t);
-  const reference = image('Figma # & ".png');
+  const refName = process.platform === 'win32' ? "Figma # & '.png" : 'Figma # & ".png';
+  const expectedRefUrl = encodeURIComponent(refName).replace(/'/g, '&#39;').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const reference = image(refName);
   const live = image('live.png');
   const html = report(
     { event: 'step', step_idx: 0, screenshot_path: live, screenshot_taken: true, figma_screenshot: path.basename(reference) },
@@ -37,11 +39,11 @@ test('steps and findings with both local images render their own comparison cont
   assert.equal((html.match(/class="comparison"/g) || []).length, 2);
   assert.equal((html.match(/<option value="swipe">/g) || []).length, 2);
   assert.equal((html.match(/<option value="onion">/g) || []).length, 2);
-  assert.equal((html.match(/src="Figma%20%23%20%26%20%22\.png"/g) || []).length, 2);
+  assert.equal((html.match(new RegExp(`src="${expectedRefUrl}"`, 'g')) || []).length, 2);
   assert.equal((html.match(/src="live\.png"/g) || []).length, 2);
   assert.match(html, /3 design differences/);
   assert.match(html, /&lt;title&gt;/);
-  assert.ok(!html.includes(run + '/Figma'));
+  assert.ok(!html.includes(path.join(run, 'Figma')));
 });
 
 test('missing reference or live image falls back to original screenshot markup', (t) => {
