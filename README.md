@@ -1,5 +1,10 @@
 # gstack-ui-qa
 
+[![GitHub stars](https://img.shields.io/github/stars/UnknownObject777/gstack-ui-qa?style=social)](https://github.com/UnknownObject777/gstack-ui-qa)
+[![GitHub forks](https://img.shields.io/github/forks/UnknownObject777/gstack-ui-qa?style=social)](https://github.com/UnknownObject777/gstack-ui-qa/fork)
+[![Open issues](https://img.shields.io/github/issues/UnknownObject777/gstack-ui-qa)](https://github.com/UnknownObject777/gstack-ui-qa/issues)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Isolated headless browser UI QA harness built on [`garrytan/gstack`](https://github.com/garrytan/gstack)'s persistent Playwright Chromium daemon (`browse`).
 
 It drives local web apps in the background, runs deterministic DOM/i18n/layout/contrast probes, captures raw or annotated screenshots, logs payload and token telemetry, and builds self-contained offline HTML reports with TP/FP/FN dogfood labeling.
@@ -183,4 +188,5 @@ Keep `scripts/` zero-dependency and treat Figma as an optional design baseline i
 
 1. Read [`AGENTS.md`](AGENTS.md) for invariants (never touch `~/src/gstack`, never commit `data/` or screenshots, keep PRs scoped to one task).
 2. Open a PR referencing the task above, including the exact command and output you ran to verify it.
-3. MIT licensed.
+3. If you find `gstack-ui-qa` useful, consider giving the repo a star on [GitHub](https://github.com/UnknownObject777/gstack-ui-qa) so more developers (and coding agents) can find it.
+4. MIT licensed.
