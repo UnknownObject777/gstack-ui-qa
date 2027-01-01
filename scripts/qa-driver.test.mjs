@@ -77,7 +77,11 @@ const args = process.argv.slice(2);
 const dir = path.dirname(__filename);
 fs.appendFileSync(path.join(dir, 'calls'), JSON.stringify(args) + '\\n');
 const state = path.join(dir, 'refs');
-if (args[0] === 'snapshot') {
+if (args[0] === 'responsive') {
+  for (const size of ['mobile', 'tablet', 'desktop']) {
+    fs.writeFileSync(args[1] + '-' + size + '.png', size);
+  }
+} else if (args[0] === 'snapshot') {
   const compact = args.includes('-c');
   const text = compact ? '@e1 [button] "Target"' : '@e1 [heading] "Other"\\n@e2 [button] "Target"';
   fs.writeFileSync(state, compact ? '@e1' : '@e2');
@@ -115,6 +119,30 @@ if (args[0] === 'snapshot') {
     return fs.readFileSync(callsFile, 'utf8').trim().split('\n').map(JSON.parse);
   }
   return { start, step, calls, env, invoke, run };
+}
+
+for (const arm of ['dom_only', 'vision_only', 'hybrid']) {
+  test(`responsive respects capture settings in ${arm}`, fixtureOptions, (t) => {
+    const { step, calls, env, run } = driverFixture(t, arm);
+    const dir = path.join(env.QA_DATA_DIR, 'runs', run);
+    const before = fs.readdirSync(dir).filter(name => name.endsWith('.png'));
+    const frame = step('--action', 'responsive', '--capture', arm === 'dom_only' ? 'auto' : 'none');
+    const log = fs.readFileSync(path.join(env.QA_DATA_DIR, 'telemetry.jsonl'), 'utf8');
+    const event = JSON.parse(log.trim().split('\n').at(-1));
+    assert.equal(event.screenshot_tiles, 0);
+    assert.equal(event.screenshot_bytes, 0);
+    assert.equal(event.screenshot_path, null);
+    assert.equal(calls().some(args => args[0] === 'responsive'), false);
+    assert.deepEqual(fs.readdirSync(dir).filter(name => name.endsWith('.png')), before);
+    assert.equal(frame.screenshot_paths, undefined);
+    assert.match(frame.screenshot_warning, /responsive/);
+
+    if (arm !== 'dom_only') {
+      const enabled = step('--action', 'responsive');
+      assert.deepEqual(enabled.screenshot_paths.map(file => fs.readFileSync(file, 'utf8')),
+        ['mobile', 'tablet', 'desktop']);
+    }
+  });
 }
 
 test('hybrid annotation returns refs from the same compact capture as its image', fixtureOptions, (t) => {
