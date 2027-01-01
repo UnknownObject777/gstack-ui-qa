@@ -19,7 +19,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { showCallouts } from './callouts.mjs';
-import { buildReport, runImagePath } from './report-builder.mjs';
+import { assertValidRunId, buildReport, resolveRunDir, runImagePath } from './report-builder.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
@@ -46,8 +46,9 @@ function resolveBrowseBin() {
 function ensureDirs(runId = null) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(TMP_ROOT, { recursive: true });
-  if (runId) {
-    fs.mkdirSync(path.join(DATA_DIR, 'runs', runId), { recursive: true });
+  if (runId !== null) {
+    const runDir = resolveRunDir(DATA_DIR, runId);
+    fs.mkdirSync(runDir, { recursive: true });
     fs.mkdirSync(path.join(TMP_ROOT, runId), { recursive: true });
   }
 }
@@ -60,7 +61,7 @@ function appendTelemetry(eventObj) {
 }
 
 function runStatePath(runId) {
-  return path.join(DATA_DIR, 'runs', runId, 'state.json');
+  return path.join(resolveRunDir(DATA_DIR, runId), 'state.json');
 }
 
 function loadRunState(runId) {
@@ -428,7 +429,7 @@ function cmdStart(flags) {
   const locale = flags.locale || 'default';
   const projectDir = flags['project-dir'] || process.cwd();
   const gitCommit = getGitCommit(projectDir);
-  const runId = flags['run-id'] || makeRunId();
+  const runId = flags['run-id'] !== undefined ? assertValidRunId(flags['run-id']) : makeRunId();
   const browseBin = resolveBrowseBin();
 
   ensureDirs(runId);
@@ -758,9 +759,10 @@ function cmdProbe(flags) {
 
 function cmdAnnotate(flags) {
   const run = flags.run;
-  if (typeof run !== 'string' || !/^[\w-][\w.-]*$/.test(run) || typeof flags.boxes !== 'string') {
+  if (typeof run !== 'string' || typeof flags.boxes !== 'string') {
     throw new Error('Usage: annotate --run <run_id> --boxes <json> [--color <hex>] [--pause-raf] [--out <name.png>]');
   }
+  assertValidRunId(run);
   const dir = path.dirname(runStatePath(run));
   if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('Expected a local run directory');
   const state = loadRunState(run);

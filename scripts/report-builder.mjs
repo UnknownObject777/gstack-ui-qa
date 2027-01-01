@@ -125,8 +125,27 @@ function comparisonHtml(runDir, arm, event, liveImage) {
   </div>`;
 }
 
+const RUN_ID_RE = /^[\w-][\w.-]*$/;
+
+export function assertValidRunId(runId) {
+  if (typeof runId !== 'string' || !runId || runId === '.' || runId === '..' || !RUN_ID_RE.test(runId)) {
+    throw new Error(`Invalid run_id "${String(runId ?? '')}": expected letters, digits, "_", "-", or "." (no path separators or dot-only names).`);
+  }
+  return runId;
+}
+
+export function resolveRunDir(dataDir, runId) {
+  assertValidRunId(runId);
+  const runsRoot = path.resolve(dataDir, 'runs');
+  const runDir = path.resolve(runsRoot, runId);
+  if (path.relative(runsRoot, runDir).startsWith('..') || path.isAbsolute(path.relative(runsRoot, runDir)) || runDir === runsRoot) {
+    throw new Error(`Invalid run_id "${runId}": resolved path escapes runs directory.`);
+  }
+  return runDir;
+}
+
 export function buildReport(dataDir, runId) {
-  const runDir = path.join(dataDir, 'runs', runId);
+  const runDir = resolveRunDir(dataDir, runId);
   fs.mkdirSync(runDir, { recursive: true });
 
   const allEvents = readTelemetry(dataDir).filter((e) => e.run_id === runId);
