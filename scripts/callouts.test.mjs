@@ -76,3 +76,55 @@ test('callouts align after smooth scrolling and restore the page', t => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /<body[^>]*>PASS/);
 });
+
+test('annotate reads boxes from a file or stdin, and rejects bad input', {
+  skip: process.platform === 'win32' && 'POSIX executable fixture',
+}, t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const bin = path.join(dir, 'browse');
+  const run = path.join(dir, 'runs', 'demo');
+  fs.mkdirSync(run, { recursive: true });
+  fs.writeFileSync(path.join(run, 'state.json'), JSON.stringify({ arm: 'hybrid' }));
+  fs.writeFileSync(bin, `#!${process.execPath}
+const fs = require('node:fs');
+const [cmd, arg, out] = process.argv.slice(2);
+if (cmd === 'js' && arg.endsWith('?.clear()')) {}
+else if (cmd === 'js') console.log(JSON.stringify({ matched: 1, unmatched: [] }));
+else if (cmd === 'screenshot' && arg === '--viewport') fs.writeFileSync(out, 'fixture');
+else process.exit(2);
+`, { mode: 0o700 });
+  const driver = fileURLToPath(new URL('./qa-driver.mjs', import.meta.url));
+  const invoke = (args, input) => spawnSync(process.execPath,
+    [driver, 'annotate', '--run', 'demo', ...args],
+    { encoding: 'utf8', input, env: { ...process.env, QA_DATA_DIR: dir, GSTACK_BROWSE_BIN: bin } });
+
+  const both = invoke(['--boxes', '[]', '--boxes-file', 'boxes.json']);
+  assert.notEqual(both.status, 0);
+  assert.match(both.stderr, /Usage: annotate/);
+  const neither = invoke([]);
+  assert.notEqual(neither.status, 0);
+  assert.match(neither.stderr, /Usage: annotate/);
+
+  const missing = invoke(['--boxes-file', path.join(dir, 'nope.json')]);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /Cannot read boxes file/);
+
+  const badFile = path.join(dir, 'bad.json');
+  fs.writeFileSync(badFile, 'not json');
+  const malformed = invoke(['--boxes-file', badFile]);
+  assert.notEqual(malformed.status, 0);
+  assert.match(malformed.stderr, /Invalid JSON in --boxes-file/);
+  assert.deepEqual(fs.readdirSync(run).sort(), ['state.json']);
+
+  const goodFile = path.join(dir, 'boxes.json');
+  fs.writeFileSync(goodFile, JSON.stringify([{ selector: '#target', label: 'F01' }]));
+  const fromFile = invoke(['--boxes-file', goodFile, '--out', 'file.png']);
+  assert.equal(fromFile.status, 0, fromFile.stderr);
+  assert.equal(fs.readFileSync(path.join(run, 'file.png'), 'utf8'), 'fixture');
+
+  const fromStdin = invoke(['--boxes-file', '-', '--out', 'stdin.png'],
+    JSON.stringify([{ selector: '#target', label: 'F01' }]));
+  assert.equal(fromStdin.status, 0, fromStdin.stderr);
+  assert.equal(fs.readFileSync(path.join(run, 'stdin.png'), 'utf8'), 'fixture');
+});
