@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check JS/MJS syntax
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for file in scripts/*.mjs scripts/*.js; do
+            node --check "$file"
+          done
+
+      - name: Check Python syntax
+        run: python -m py_compile scripts/sync-tokens-hook.py
+
+      - name: Smoke-check CLI help
+        run: |
+          node scripts/qa-driver.mjs --help
+          node scripts/figma-fetch.mjs --help
+
+      - name: Detect Chromium on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          CHROME="$(command -v chromium || command -v google-chrome || true)"
+          if [ -n "$CHROME" ]; then
+            echo "CHROME_BIN=$CHROME" >> "$GITHUB_ENV"
+            echo "Using CHROME_BIN=$CHROME"
+          fi
+
+      - name: Run unit tests
+        run: node --test
