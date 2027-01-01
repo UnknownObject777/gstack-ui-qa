@@ -125,8 +125,26 @@ function comparisonHtml(runDir, arm, event, liveImage) {
   </div>`;
 }
 
+const RUN_ID_RE = /^[\w-][\w.-]*$/;
+
+/**
+ * Validate a run id before it is joined into any path.
+ * A run id is one path segment: letters, digits, "_", "-" and ".", not "." or "..".
+ */
+export function assertValidRunId(runId) {
+  if (typeof runId !== 'string' || !RUN_ID_RE.test(runId)) {
+    throw new Error(`Invalid run_id: ${JSON.stringify(runId)} (expected one path segment of letters, digits, "_", "-" or ".")`);
+  }
+  return runId;
+}
+
 export function buildReport(dataDir, runId) {
-  const runDir = path.join(dataDir, 'runs', runId);
+  assertValidRunId(runId);
+  const runsRoot = path.resolve(dataDir, 'runs');
+  const runDir = path.resolve(runsRoot, runId);
+  if (path.dirname(runDir) !== runsRoot) {
+    throw new Error(`Invalid run_id: ${JSON.stringify(runId)} escapes the runs directory`);
+  }
   fs.mkdirSync(runDir, { recursive: true });
 
   const allEvents = readTelemetry(dataDir).filter((e) => e.run_id === runId);
@@ -396,6 +414,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error('Usage: report-builder.mjs --run <run_id> [--data-dir <dir>]');
     process.exit(1);
   }
-  const out = buildReport(dataDir, args.run);
-  console.log(out);
+  try {
+    const out = buildReport(dataDir, args.run);
+    console.log(out);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
 }

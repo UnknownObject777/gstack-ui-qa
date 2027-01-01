@@ -258,3 +258,22 @@ test('rejects invalid or outside comparison references and never attaches them i
   const dom = driverFixture(t, 'dom_only');
   assert.throws(() => dom.step('--action', 'noop', '--figma-screenshot', 'figma.png'), /dom_only/);
 });
+
+test('start, step and annotate reject run ids that escape the runs directory', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-runid-driver-'));
+  const driver = fileURLToPath(new URL('./qa-driver.mjs', import.meta.url));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, QA_DATA_DIR: dir };
+  for (const args of [
+    ['start', '--url', 'http://127.0.0.1/', '--run-id', '../escape'],
+    ['start', '--url', 'http://127.0.0.1/', '--run-id', 'a/b'],
+    ['step', '--run', '../escape', '--action', 'noop'],
+    ['annotate', '--run', '../escape', '--boxes', '[]'],
+  ]) {
+    const res = spawnSync(process.execPath, [driver, ...args], { env, encoding: 'utf8' });
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /Invalid run_id|Usage: annotate/);
+  }
+  assert.ok(!fs.existsSync(path.join(path.dirname(dir), 'escape')));
+  assert.ok(!fs.existsSync(path.join(dir, 'runs')));
+});
