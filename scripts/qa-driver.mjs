@@ -831,9 +831,57 @@ function cmdFinding(flags) {
   console.log(JSON.stringify({ finding_id: fid, recorded: true, category: rec.category, severity: rec.severity }));
 }
 
+const FINISH_USAGE = 'finish --run <run_id> [--status completed|timeout|error] [--summary <text>] [--fail-on <high|medium|low>] [--fail-on-console-errors] [--fail-on-http-errors]';
+
+function evaluateFinishGate(runId, flags) {
+  const findings = [];
+  const verdicts = new Map();
+  let consoleErrorSteps = 0;
+  let httpErrorSteps = 0;
+  for (const line of fs.readFileSync(TELEMETRY_FILE, 'utf8').split('\n')) {
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (event?.run_id !== runId) continue;
+    if (event.event === 'finding') findings.push(event);
+    else if (event.event === 'feedback' && event.finding_id && event.verdict !== 'fn') {
+      verdicts.set(event.finding_id, event.verdict);
+    } else if (event.event === 'step') {
+      if (event.console_error_count > 0) consoleErrorSteps++;
+      if (event.http_error_count > 0) httpErrorSteps++;
+    }
+  }
+
+  const threshold = flags['fail-on'];
+  const blocking = findings.filter(f => verdicts.get(f.finding_id) !== 'fp' &&
+    (threshold === 'low' || (threshold === 'medium' && ['high', 'medium'].includes(f.severity)) ||
+      (threshold === 'high' && f.severity === 'high')));
+  const reasons = [];
+  if (blocking.length) reasons.push('blocking_findings');
+  if (flags['fail-on-console-errors'] && consoleErrorSteps) reasons.push('console_errors');
+  if (flags['fail-on-http-errors'] && httpErrorSteps) reasons.push('http_errors');
+  return {
+    passed: reasons.length === 0,
+    reason: reasons.length ? reasons.join(',') : null,
+    blocking_findings: blocking.map(f => f.finding_id),
+    console_error_steps: consoleErrorSteps,
+    http_error_steps: httpErrorSteps,
+  };
+}
+
 function cmdFinish(flags) {
   const runId = flags.run;
-  if (!runId) throw new Error('Usage: finish --run <run_id> [--status completed|timeout|error] [--summary <text>]');
+  if (!runId) throw new Error('Usage: ' + FINISH_USAGE);
+  if (flags['fail-on'] !== undefined && !['high', 'medium', 'low'].includes(flags['fail-on'])) {
+    throw new Error('Invalid --fail-on: expected high, medium or low');
+  }
+  for (const flag of ['fail-on-console-errors', 'fail-on-http-errors']) {
+    if (flags[flag] !== undefined && flags[flag] !== true) throw new Error(`--${flag} is a boolean flag`);
+  }
+  const gated = flags['fail-on'] !== undefined || flags['fail-on-console-errors'] || flags['fail-on-http-errors'];
   const state = loadRunState(runId);
   const wallMs = Date.now() - state.started_at_ms;
   const status = flags.status || 'completed';
@@ -851,6 +899,7 @@ function cmdFinish(flags) {
   });
 
   const reportPath = buildReport(DATA_DIR, runId);
+  const gate = gated ? evaluateFinishGate(runId, flags) : undefined;
   console.log(
     JSON.stringify(
       {
@@ -862,11 +911,13 @@ function cmdFinish(flags) {
         total_steps: state.step_count,
         total_findings: state.finding_count,
         report_path: reportPath,
+        ...(gated ? { gate } : {}),
       },
       null,
       2,
     ),
   );
+  if (gate && !gate.passed) process.exitCode = 1;
 }
 
 function cmdLabel(flags) {
@@ -1057,6 +1108,7 @@ function main() {
   if (!subcmd || subcmd === '--help' || subcmd === '-h') {
     console.log(`Usage: qa-driver.mjs <start|step|probe|annotate|finding|finish|label|stats> [options]`);
     console.log('Use --annotate viewport on start or a screenshot step to label only the visible area.');
+    console.log('  ' + FINISH_USAGE);
     process.exit(0);
   }
   const { flags, positional, multiArgs } = parseCliArgs(rest);

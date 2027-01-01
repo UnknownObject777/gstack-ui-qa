@@ -99,6 +99,16 @@ node "$DRIVER" label --run <run_id> --finding F01 --verdict tp
 node "$DRIVER" stats
 ```
 
+For CI, add `--fail-on high`, `--fail-on medium` or `--fail-on low` to
+`finish` to fail on findings at or above that severity, excluding findings whose
+latest label is `fp`. The independent flags `--fail-on-console-errors` and
+`--fail-on-http-errors` fail when any recorded step for this run contains such
+errors. They use the recorded counts, not a new browser probe. The command
+always writes the offline report and `run_end` telemetry first, then emits a
+JSON `gate` summary with blocking finding IDs and the number of steps reporting
+each error type; it exits 1 when the gate fails. Without these flags the
+existing report-only behavior and output are unchanged.
+
 Use the returned `screenshot_path` with `finding --screenshot`. The first rendered target
 is centered before measuring the boxes. Missing, invalid and offscreen selectors are
 listed in `unmatched`. Use a separate capture for distant targets. Set `--color` or
