@@ -91,3 +91,36 @@ test('comparison ignores references outside the active run, remote URLs, and dom
   assert.ok(!domReport.includes('class="comparison"'));
   assert.ok(!domReport.includes('src="figma.png"'));
 });
+
+test('toRelImg resolves run-relative screenshots from another cwd, preserves ..names, encodes URLs, and blocks escapes', (t) => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-rel-'));
+  const otherCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-cwd-'));
+  const prevCwd = process.cwd();
+  t.after(() => {
+    process.chdir(prevCwd);
+    fs.rmSync(data, { recursive: true, force: true });
+    fs.rmSync(otherCwd, { recursive: true, force: true });
+  });
+
+  const runId = 'rel-encode';
+  const runDir = path.join(data, 'runs', runId);
+  const subDir = path.join(runDir, 'shots');
+  fs.mkdirSync(subDir, { recursive: true });
+  fs.writeFileSync(path.join(subDir, 'card #1.png'), png);
+  fs.writeFileSync(path.join(runDir, '..notes.png'), png);
+  fs.writeFileSync(path.join(data, 'outside.png'), png);
+
+  const events = [
+    { event: 'run_start', run_id: runId, arm: 'hybrid' },
+    { event: 'finding', run_id: runId, finding_id: 'F01', severity: 'low', category: 'ui', source: 'vlm_visual', title: 'Encoded rel', screenshot: 'shots/card #1.png' },
+    { event: 'finding', run_id: runId, finding_id: 'F02', severity: 'low', category: 'ui', source: 'vlm_visual', title: 'Leading dots', screenshot: '..notes.png' },
+    { event: 'finding', run_id: runId, finding_id: 'F03', severity: 'low', category: 'ui', source: 'vlm_visual', title: 'Escape', screenshot: '../../outside.png' },
+  ];
+  fs.writeFileSync(path.join(data, 'telemetry.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+
+  process.chdir(otherCwd);
+  const html = fs.readFileSync(buildReport(data, runId), 'utf8');
+  assert.ok(html.includes('<div class="thumb"><a href="shots/card%20%231.png" target="_blank"><img src="shots/card%20%231.png" alt="F01"></a></div>'));
+  assert.ok(html.includes('<div class="thumb"><a href="..notes.png" target="_blank"><img src="..notes.png" alt="F02"></a></div>'));
+  assert.equal(html.includes('outside.png'), false);
+});
