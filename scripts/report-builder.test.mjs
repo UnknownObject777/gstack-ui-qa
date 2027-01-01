@@ -7,7 +7,7 @@ import { buildReport } from './report-builder.mjs';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR/cAAAAASUVORK5CYII=', 'base64');
 
-function fixture(t, arm = 'hybrid') {
+function fixture(t, arm = 'hybrid', start = {}) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-report-'));
   t.after(() => fs.rmSync(data, { recursive: true, force: true }));
   const runId = 'synthetic';
@@ -17,7 +17,7 @@ function fixture(t, arm = 'hybrid') {
     fs.writeFileSync(path.join(run, name), png);
     return path.join(run, name);
   };
-  const events = [{ event: 'run_start', run_id: runId, arm }];
+  const events = [{ event: 'run_start', run_id: runId, arm, ...start }];
   function report(...extra) {
     fs.writeFileSync(path.join(data, 'telemetry.jsonl'), [...events, ...extra.map(e => ({ run_id: runId, arm, ...e }))]
       .map(e => JSON.stringify(e)).join('\n'));
@@ -25,6 +25,27 @@ function fixture(t, arm = 'hybrid') {
   }
   return { data, run, image, report };
 }
+
+test('the report renders telemetry text as escaped HTML across cards, steps and metadata', (t) => {
+  function text(field) {
+    return `${field}:<script>alert(1)</script>&"'`;
+  }
+  const { report } = fixture(t, 'hybrid', { target_url: text('target_url') });
+  const html = report(
+    { event: 'step', step_idx: 0, action: 'fill', args: ['#field', text('args')], error: text('error') },
+    { event: 'finding', finding_id: 'F01', title: text('title'), detail: text('detail'), selector: text('selector') },
+    { event: 'feedback', verdict: 'fn', note: text('note') },
+    { event: 'llm_usage', model: text('model') },
+    { event: 'run_end', summary: text('run-summary') },
+  );
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  const fields = ['target_url', 'args', 'error', 'title', 'detail', 'selector', 'note', 'model'];
+  // run_end.summary is recorded but currently omitted from the report.
+  if (html.includes('run-summary:')) fields.push('run-summary');
+  for (const field of fields) {
+    assert.ok(html.includes(`${field}:&lt;script&gt;alert(1)&lt;/script&gt;&amp;&quot;&#39;`), field);
+  }
+});
 
 test('steps and findings with both local images render their own comparison controls and portable URLs', (t) => {
   const { image, report, run } = fixture(t);

@@ -372,7 +372,7 @@ function captureCombined(browseBin, runId, stepIdx, measureRaw, viewportLabels) 
   return { snap, shot };
 }
 
-function parseCliArgs(argv) {
+export function parseCliArgs(argv) {
   const flags = {};
   const positional = [];
   const multiArgs = [];
@@ -564,7 +564,7 @@ function cmdStart(flags) {
   console.log(JSON.stringify(out, null, 2));
 }
 
-function inferLocatorType(action, actionArgs) {
+export function inferLocatorType(action, actionArgs) {
   if (action === 'goto') return 'url';
   if (!actionArgs.length) return 'none';
   const target = actionArgs[0];
