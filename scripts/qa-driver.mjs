@@ -18,6 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { showCallouts } from './callouts.mjs';
 import { buildReport } from './report-builder.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -732,6 +733,47 @@ function cmdProbe(flags) {
   console.log(JSON.stringify({ run_id: runId, arm: state.arm, ...probe }, null, 2));
 }
 
+function cmdAnnotate(flags) {
+  const run = flags.run;
+  if (typeof run !== 'string' || !/^[\w-][\w.-]*$/.test(run) || typeof flags.boxes !== 'string') {
+    throw new Error('Usage: annotate --run <run_id> --boxes <json> [--color <hex>] [--pause-raf] [--out <name.png>]');
+  }
+  const dir = path.dirname(runStatePath(run));
+  if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('Expected a local run directory');
+  const state = loadRunState(run);
+  if (!['hybrid', 'vision_only'].includes(state.arm)) throw new Error('Screenshots disabled for this arm');
+  const boxes = JSON.parse(flags.boxes);
+  const color = flags.color ?? '#ff3b30';
+  const validColor = c => typeof c === 'string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(c);
+  if (!validColor(color) || !Array.isArray(boxes) || !boxes.length || !boxes.every(b =>
+    typeof b?.selector === 'string' && b.selector.trim() && typeof b.label === 'string' &&
+    b.label.trim() && (b.color === undefined || validColor(b.color)))) {
+    throw new Error('Expected boxes with selector, label and optional hex color');
+  }
+  const name = flags.out ?? 'callouts-' + crypto.randomUUID() + '.png';
+  if (typeof name !== 'string' || !/^[\w-][\w.-]*\.png$/i.test(name)) throw new Error('Expected a PNG filename');
+  const output = path.join(dir, name);
+  const bin = resolveBrowseBin();
+  const key = '__qa_callouts_' + crypto.randomUUID();
+  const args = [key, boxes, color, !!flags['pause-raf']].map(v => JSON.stringify(v)).join(',');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-callouts-'));
+  const png = path.join(tmp, 'viewport.png');
+  try {
+    const setup = runBrowse(bin, ['js', `(${showCallouts})(${args})`]);
+    if (!setup.ok) throw new Error(setup.stderr || 'Cannot draw callouts');
+    const { matched, unmatched } = JSON.parse(stripUntrustedEnvelope(setup.stdout));
+    const shot = runBrowse(bin, ['screenshot', '--viewport', png]);
+    if (!shot.ok || !fs.existsSync(png) || !fs.statSync(png).size) {
+      throw new Error(shot.stderr || 'Cannot capture callouts');
+    }
+    fs.copyFileSync(png, output, fs.constants.COPYFILE_EXCL);
+    console.log(JSON.stringify({ screenshot_path: output, matched, unmatched }));
+  } finally {
+    runBrowse(bin, ['js', `window[${JSON.stringify(key)}]?.clear()`]);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 function cmdFinding(flags) {
   const runId = flags.run;
   if (!runId || !flags.title) {
@@ -983,7 +1025,7 @@ function cmdStats(flags) {
 function main() {
   const [subcmd, ...rest] = process.argv.slice(2);
   if (!subcmd || subcmd === '--help' || subcmd === '-h') {
-    console.log(`Usage: qa-driver.mjs <start|step|probe|finding|finish|label|stats> [options]`);
+    console.log(`Usage: qa-driver.mjs <start|step|probe|annotate|finding|finish|label|stats> [options]`);
     console.log('Use --annotate viewport on start or a screenshot step to label only the visible area.');
     process.exit(0);
   }
@@ -1000,6 +1042,9 @@ function main() {
       break;
     case 'probe':
       cmdProbe(flags);
+      break;
+    case 'annotate':
+      cmdAnnotate(flags);
       break;
     case 'finding':
       cmdFinding(flags);

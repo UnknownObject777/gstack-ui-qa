@@ -78,6 +78,9 @@ node "$DRIVER" start --url "http://localhost:3000" --arm hybrid --resolution med
 # 2. Interact / capture annotated screenshot
 node "$DRIVER" step --run <run_id> --action goto --arg "http://localhost:3000/pricing" --capture screenshot --annotate
 
+# Optional: mark defects in the current viewport for a hybrid or vision_only run.
+node "$DRIVER" annotate --run <run_id> --boxes '[{"selector":"p.pricing-note","label":"F01"}]' --pause-raf --out F01.png
+
 # 3. Record verified finding (optional --screenshot links into report.html)
 node "$DRIVER" finding --run <run_id> --source both --category aesthetic --severity high \
   --title "Low-contrast pricing disclaimer" --detail "1.41:1 (#d9d9d9 on #ffffff)" \
@@ -90,6 +93,11 @@ node "$DRIVER" finish --run <run_id> --status completed --summary "Walked landin
 node "$DRIVER" label --run <run_id> --finding F01 --verdict tp
 node "$DRIVER" stats
 ```
+
+Use the returned `screenshot_path` with `finding --screenshot`. The first rendered target
+is centered before measuring the boxes. Missing, invalid and offscreen selectors are
+listed in `unmatched`. Use a separate capture for distant targets. Set `--color` or
+a per-box `color` to a hex color. Existing PNGs are never overwritten.
 
 ## Open Agent Tasks (Contributions Welcome)
 
