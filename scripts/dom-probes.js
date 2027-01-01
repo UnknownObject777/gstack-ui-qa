@@ -81,6 +81,17 @@
   const textClippings = [];
   const interactiveBoxes = [];
   const lowContrastSamples = [];
+  const a11y = { unlabeledControls: [], unlabeledFields: [], missingAlt: [], duplicateIds: [] };
+  const seenIds = new Map();
+
+  // A referenced label can be visually hidden and still supply a name.
+  const hasLabel = (el) =>
+    el.getAttribute('aria-label')?.trim() ||
+    el.getAttribute('title')?.trim() ||
+    (el.getAttribute('aria-labelledby') || '').split(/\s+/).some(
+      id => id && document.getElementById(id)?.textContent?.trim()
+    ) ||
+    Array.from(el.labels || []).some(label => label.textContent?.trim());
 
   const allEls = document.querySelectorAll('body *');
   for (const el of allEls) {
@@ -93,6 +104,29 @@
       rect.width <= 2 && rect.height <= 2 &&
       style.overflowX === 'hidden' && style.overflowY === 'hidden' &&
       (style.position === 'absolute' || style.clip !== 'auto' || style.clipPath !== 'none');
+
+    if (!screenReaderOnly && !el.closest('.sr-only')) {
+      if (el.id && a11y.duplicateIds.length < MAX_ITEMS) {
+        const count = (seenIds.get(el.id) || 0) + 1;
+        seenIds.set(el.id, count);
+        if (count === 2) a11y.duplicateIds.push({ id: el.id, selector: describeEl(el) });
+      }
+      if (tag === 'img' && !el.hasAttribute('alt') && a11y.missingAlt.length < MAX_ITEMS) {
+        a11y.missingAlt.push({ selector: describeEl(el) });
+      }
+      if (tag === 'input' || tag === 'select' || tag === 'textarea') {
+        if (a11y.unlabeledFields.length < MAX_ITEMS &&
+            !(tag === 'input' && ['hidden', 'submit', 'button', 'reset'].includes(el.type)) &&
+            !hasLabel(el)) {
+          a11y.unlabeledFields.push({ selector: describeEl(el) });
+        }
+      } else if (a11y.unlabeledControls.length < MAX_ITEMS &&
+                 el.matches('button, a, [role="button"], [role="tab"]') &&
+                 !el.innerText?.trim() && !hasLabel(el) &&
+                 !Array.from(el.querySelectorAll('img[alt]')).some(img => img.alt.trim())) {
+        a11y.unlabeledControls.push({ selector: describeEl(el) });
+      }
+    }
 
     // Horizontal overflow
     if (
@@ -270,6 +304,11 @@
     rtlMismatch,
     brokenImageCount: brokenImages.length,
     lowContrastCount: lowContrastSamples.length,
+    unlabeledControlCount: a11y.unlabeledControls.length,
+    unlabeledFieldCount: a11y.unlabeledFields.length,
+    missingAltCount: a11y.missingAlt.length,
+    duplicateIdCount: a11y.duplicateIds.length,
+    a11yCount: Object.values(a11y).reduce((sum, items) => sum + items.length, 0),
     canvasOrLargeSvgCount,
     totalVisibleTextChars,
   };
@@ -281,5 +320,6 @@
     i18n: { missingLang: !meta.lang, rtlMismatch, rtlCharCount, rawKeys, uninterpolated },
     media: { brokenImages, canvasOrLargeSvgCount },
     contrast: { lowContrastSamples },
+    a11y,
   });
 })()

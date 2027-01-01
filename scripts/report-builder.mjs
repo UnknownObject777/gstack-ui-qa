@@ -238,6 +238,7 @@ export function buildReport(dataDir, runId) {
                   uninterp=${probe.uninterpolatedCount ?? 0},
                   brokenImg=${probe.brokenImageCount ?? 0},
                   lowContrast=${probe.lowContrastCount ?? 0},
+                  a11y=${esc(probe.a11yCount ?? 0)},
                   consoleErr=${s.console_error_count ?? 0},
                   httpErr=${s.http_error_count ?? 0}
                 </div>`

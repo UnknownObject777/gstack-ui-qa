@@ -543,6 +543,7 @@ function cmdStart(flags) {
           i18n: probe.dom?.i18n,
           media: probe.dom?.media,
           contrast: probe.dom?.contrast,
+          a11y: probe.dom?.a11y,
           console_errors: probe.console_errors,
           http_errors: probe.http_errors,
         }
@@ -723,6 +724,7 @@ function cmdStep(flags, multiArgs, positional) {
           i18n: probe.dom?.i18n,
           media: probe.dom?.media,
           contrast: probe.dom?.contrast,
+          a11y: probe.dom?.a11y,
           console_errors: probe.console_errors,
           http_errors: probe.http_errors,
         }
