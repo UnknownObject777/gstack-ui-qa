@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildReport } from './report-builder.mjs';
+import { assertValidRunId, buildReport, resolveRunDir } from './report-builder.mjs';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR/cAAAAASUVORK5CYII=', 'base64');
 
@@ -90,4 +90,23 @@ test('comparison ignores references outside the active run, remote URLs, and dom
   const domReport = dom.report({ event: 'step', step_idx: 0, screenshot_path: domLive, figma_screenshot: domFig });
   assert.ok(!domReport.includes('class="comparison"'));
   assert.ok(!domReport.includes('src="figma.png"'));
+});
+
+test('assertValidRunId and resolveRunDir reject path traversal and accept valid run IDs', (t) => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-runid-'));
+  t.after(() => fs.rmSync(data, { recursive: true, force: true }));
+
+  for (const valid of ['qa-20261231-120000-ab12', 'my_run.1']) {
+    assert.equal(assertValidRunId(valid), valid);
+    const resolved = resolveRunDir(data, valid);
+    assert.equal(resolved, path.resolve(data, 'runs', valid));
+  }
+
+  for (const invalid of ['../escape', 'a/b', 'a\\b', '.', '..', '', '/abs/path', null, undefined]) {
+    assert.throws(() => assertValidRunId(invalid), /Invalid run_id/);
+    assert.throws(() => resolveRunDir(data, invalid), /Invalid run_id/);
+    assert.throws(() => buildReport(data, invalid), /Invalid run_id/);
+  }
+  assert.equal(fs.existsSync(path.join(data, 'runs')), false);
+  assert.equal(fs.existsSync(path.join(data, 'escape')), false);
 });
