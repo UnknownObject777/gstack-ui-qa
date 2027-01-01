@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 RUN_ID_RE = re.compile(r"QA_RUN_ID=([A-Za-z0-9_-]{6,80})")
-IMAGE_PATH_RE = re.compile(r"\.(?:png|jpe?g|webp|gif)\b", re.IGNORECASE)
+IMAGE_PATH_RE = re.compile(r"\.(?:png|jpe?g|webp|gif)$", re.IGNORECASE)
 TRANSCRIPT_GLOBS = (
     "~/.gemini/antigravity*/brain/*/.system_generated/logs/transcript.jsonl",
 )
@@ -48,6 +48,30 @@ def parse_iso_ms(ts: str) -> float | None:
         return None
 
 
+def reads_image(rec: dict[str, Any]) -> bool:
+    """Inspect AGY calls, never the echoed read_file hints in tool output."""
+    calls = rec.get("tool_calls")
+    if not isinstance(calls, list):
+        return False
+    for call in calls:
+        if not isinstance(call, dict) or call.get("name") != "read_file":
+            continue
+        args = call.get("args", call.get("arguments"))
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except json.JSONDecodeError:
+                continue
+        if not isinstance(args, dict):
+            continue
+        path = args.get("Path", args.get("path"))
+        if isinstance(path, str) and IMAGE_PATH_RE.search(path):
+            return True
+        if isinstance(args.get("ImageOptions"), dict):
+            return True
+    return False
+
+
 def analyze_transcript(transcript_path: Path, conv_id_override: str | None = None) -> list[dict[str, Any]]:
     if not transcript_path.is_file():
         return []
@@ -67,8 +91,7 @@ def analyze_transcript(transcript_path: Path, conv_id_override: str | None = Non
         conv_id = conv_id or transcript_path.parent.name
 
     step_tokens: dict[int, dict[str, Any]] = {}
-    first_image_step: int | None = None
-    image_read_steps = 0
+    image_steps: set[int] = set()
 
     for line in raw_text.splitlines():
         line = line.strip()
@@ -79,19 +102,15 @@ def analyze_transcript(transcript_path: Path, conv_id_override: str | None = Non
         except json.JSONDecodeError:
             continue
 
+        if not isinstance(rec, dict):
+            continue
         step_idx = rec.get("step_index")
         if step_idx is None:
             continue
         step_idx = int(step_idx)
 
-        # Detect when the model loads screenshots via read_file or multimodal payload
-        if (
-            "read_file" in line
-            and IMAGE_PATH_RE.search(line)
-        ) or ("ImageOptions" in line):
-            image_read_steps += 1
-            if first_image_step is None or step_idx < first_image_step:
-                first_image_step = step_idx
+        if reads_image(rec):
+            image_steps.add(step_idx)
 
         if (
             rec.get("input_tokens") is not None
@@ -129,6 +148,7 @@ def analyze_transcript(transcript_path: Path, conv_id_override: str | None = Non
     avg_turn_ms = round(sum(all_ms) / len(all_ms), 1) if all_ms else None
     p95_turn_ms = round(all_ms[min(len(all_ms) - 1, int(len(all_ms) * 0.95))], 1) if all_ms else None
 
+    first_image_step = min(image_steps, default=None)
     pre_img_ms = [d for s, d in turn_deltas if first_image_step is not None and s <= first_image_step]
     post_img_ms = [d for s, d in turn_deltas if first_image_step is not None and s > first_image_step]
     pre_avg = round(sum(pre_img_ms) / len(pre_img_ms), 1) if pre_img_ms else None
@@ -160,7 +180,7 @@ def analyze_transcript(transcript_path: Path, conv_id_override: str | None = Non
                 "cache_hit_rate": cache_hit_rate,
                 "avg_turn_ms": avg_turn_ms,
                 "p95_turn_ms": p95_turn_ms,
-                "image_read_steps": image_read_steps,
+                "image_read_steps": len(image_steps),
                 "first_image_step": first_image_step,
                 "pre_image_avg_turn_ms": pre_avg,
                 "post_image_avg_turn_ms": post_avg,
@@ -175,9 +195,32 @@ def append_usage_events(data_dir: Path, events: list[dict[str, Any]]) -> list[st
         return []
     data_dir.mkdir(parents=True, exist_ok=True)
     telemetry_path = data_dir / "telemetry.jsonl"
+    # Bound memory by this batch, not the full telemetry history.
+    fields = ("run_id", "conversation_id", "turns", "total_tokens")
+    pending = {}
+    for ev in events:
+        pending.setdefault(tuple(ev[field] for field in fields), ev)
+
     updated_runs: list[str] = []
-    with telemetry_path.open("a", encoding="utf-8") as fh:
-        for ev in events:
+    with telemetry_path.open("a+", encoding="utf-8", errors="replace") as fh:
+        fh.seek(0)
+        needs_newline = False
+        for line in fh:
+            needs_newline = not line.endswith("\n")
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(row, dict) and row.get("event") == "llm_usage":
+                key = tuple(row.get(field) for field in fields)
+                if all(isinstance(v, (str, int)) for v in key):
+                    pending.pop(key, None)
+                if not pending:
+                    return []
+
+        if needs_newline:
+            fh.write("\n")
+        for ev in pending.values():
             fh.write(json.dumps(ev, ensure_ascii=False) + "\n")
             updated_runs.append(ev["run_id"])
     return updated_runs
@@ -236,7 +279,8 @@ def cmd_backfill(args: argparse.Namespace) -> int:
         all_events.extend(analyze_transcript(fp))
     rids = append_usage_events(data_dir, all_events)
     refresh_reports(data_dir, rids)
-    print(json.dumps({"scannedTranscripts": len(files), "matchedRuns": sorted(set(rids))}, ensure_ascii=False))
+    matched = sorted({ev["run_id"] for ev in all_events})
+    print(json.dumps({"scannedTranscripts": len(files), "matchedRuns": matched}, ensure_ascii=False))
     return 0
 
 
