@@ -119,7 +119,7 @@ All items below were observed directly during dogfooding. Each one is self-conta
 
 ### P0 — Driver & Probe Fixes (Real Bugs Observed)
 
-- [ ] **Fix HTTP 4xx/5xx false positives in `scripts/qa-driver.mjs` (`runLayer1Probes`)**
+- [x] **Fix HTTP 4xx/5xx false positives in `scripts/qa-driver.mjs` (`runLayer1Probes`)** *(fixed in [#11](https://github.com/UnknownObject777/gstack-ui-qa/pull/11), closes #1)*
   - *Bug*: `/\b[45]\d{2}\b/` matches font/asset filenames such as `puhuiti-400.woff2 -> 200` and `puhuiti-500.woff2 -> 200`.
   - *Fix*: Parse the HTTP status column specifically (or ignore URL/filename substrings) so only actual 4xx/5xx responses increment `http_error_count`.
   - *Check*: Unit test covering `200` font URLs containing `400`/`500` alongside real `404`/`500`/`502` lines.
@@ -139,19 +139,31 @@ All items below were observed directly during dogfooding. Each one is self-conta
   - *Fix*: Skip elements matching standard sr-only geometry (`width <= 2 && height <= 2 && overflow === 'hidden'` with `clip`/`clip-path` or `position: absolute`).
   - *Check*: Fixture with both a real clipped button and a `.sr-only` label reports only the real defect.
 
-- [ ] **Handle long pages & `100vh` `popover` containers in annotation mode**
+- [x] **Handle long pages & `100vh` `popover` containers in annotation mode** *(fixed in [#18](https://github.com/UnknownObject777/gstack-ui-qa/pull/18), closes #5)*
   - *Bug*: `browse snapshot -i -a` always captures full page height; on 6000px+ pages `@eN` badges shrink to a few pixels at `medium` resolution, and inside `100vh` scroll/popover containers Playwright clips real pixels at the fold while overlays still render on white background below it.
   - *Fix*: Document or implement viewport-only / tiled capture fallback and filter off-fold/clipped overlay coordinates.
+
+- [ ] [#22](https://github.com/UnknownObject777/gstack-ui-qa/issues/22) **Enforce `dom_only` / `vision_only` arm isolation in `cmdStep` `responsive` action** — Prevent `browse responsive` from capturing PNGs or logging non-zero screenshot telemetry when `arm === 'dom_only'` or `--capture none`.
 
 ### P1 — Multi-Agent Host Ports
 
 Mirror the multi-host adapter layout used in [`smart-microbreak`](https://github.com/UnknownObject777/smart-microbreak) while keeping `scripts/` as a single shared core:
 
-- [ ] **Claude Code adapter** — `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, subagent using `Read` (no `ImageOptions.MediaResolution`), and Claude session JSONL token parser in `sync-tokens-hook.py`.
-- [ ] **Codex adapter** — `.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`, `adapters/codex/`, host-neutral image inspection instructions, and Codex session token parser (optional).
-- [ ] **DSH (`dsh-go`) adapter** — `adapters/dsh/` (`package.json`, `cordis.patch.yml`, tool wrapper calling `qa-driver.mjs`, default fallback to `dom_only` when the active model lacks vision).
-- [ ] **Pi adapter** — `adapters/pi/gstack-ui-qa.ts` extension exposing the driver workflow cleanly.
-- [ ] **Host-agnostic token card in `scripts/report-builder.mjs`** — Replace the AGY-only backfill hint with a neutral message when no host token parser ran yet.
+- [ ] [#6](https://github.com/UnknownObject777/gstack-ui-qa/issues/6) **Claude Code adapter** — `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, subagent using `Read` (no `ImageOptions.MediaResolution`), and Claude session JSONL token parser in `sync-tokens-hook.py`.
+- [ ] [#7](https://github.com/UnknownObject777/gstack-ui-qa/issues/7) **Codex adapter** — `.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`, `adapters/codex/`, host-neutral image inspection instructions, and Codex session token parser (optional).
+- [ ] [#8](https://github.com/UnknownObject777/gstack-ui-qa/issues/8) **DSH (`dsh-go`) adapter** — `adapters/dsh/` (`package.json`, `cordis.patch.yml`, tool wrapper calling `qa-driver.mjs`, default fallback to `dom_only` when the active model lacks vision).
+- [ ] [#9](https://github.com/UnknownObject777/gstack-ui-qa/issues/9) **Pi adapter** — `adapters/pi/gstack-ui-qa.ts` extension exposing the driver workflow cleanly.
+- [x] **Host-agnostic token card in `scripts/report-builder.mjs`** *(fixed in [#12](https://github.com/UnknownObject777/gstack-ui-qa/pull/12), closes #10)* — Replace the AGY-only backfill hint with a neutral message when no host token parser ran yet.
+
+### P1 — Driver, Probe & Security Hardening
+
+- [ ] [#23](https://github.com/UnknownObject777/gstack-ui-qa/issues/23) **Resolve relative screenshot paths against `runDir` in `toRelImg`** — Reuse `runImagePath` and URL-encode normal thumbnail links in `scripts/report-builder.mjs`.
+- [ ] [#24](https://github.com/UnknownObject777/gstack-ui-qa/issues/24) **Validate `run_id` across `qa-driver.mjs` and `report-builder.mjs`** — Reject path traversal in `--run-id` / `--run` via one shared validator matching `figma-fetch.mjs`.
+- [ ] [#25](https://github.com/UnknownObject777/gstack-ui-qa/issues/25) **Deduplicate `llm_usage` & tighten `image_read_steps` in `scripts/sync-tokens-hook.py`** — Prevent duplicate rows on repeated `backfill`, parse tool calls structurally, and add stdlib `unittest` coverage.
+- [ ] [#28](https://github.com/UnknownObject777/gstack-ui-qa/issues/28) **Alpha-composite backgrounds & support HSL/OKLCH in `scripts/dom-probes.js` contrast check** — Replace the `< 0.95` alpha skip and `rgb()`-only parser with proper compositing and CSS Color 4 normalization.
+- [ ] [#29](https://github.com/UnknownObject777/gstack-ui-qa/issues/29) **Deterministic Layer-1 accessibility checks in `scripts/dom-probes.js`** — Unlabeled controls/fields, missing `img` `alt` (preserving decorative `alt=""`), and duplicate `id` attributes.
+- [ ] [#31](https://github.com/UnknownObject777/gstack-ui-qa/issues/31) **CI exit-code gate (`--fail-on <high|medium|low>`) on `qa-driver.mjs finish`** — Write `report.html` first, exclude `fp` verdicts, and exit `1` on blocking findings or console/HTTP error flags.
+- [ ] [#32](https://github.com/UnknownObject777/gstack-ui-qa/issues/32) **`--boxes-file` and stdin (`-`) input for `qa-driver.mjs annotate`** — Avoid shell-quoting failures on Windows PowerShell and long selector lists.
 
 ### P1 — Figma Design-vs-Build QA
 
@@ -163,9 +175,9 @@ Keep `scripts/` zero-dependency and treat Figma as an optional design baseline i
 
 ### P2 — Nice to Have
 
-- [ ] Zero-dependency Node test suite (`node --test`) for `qa-driver.mjs` arg parsing, probe filtering, HTTP status parsing, and `report-builder.mjs` output escaping.
-- [ ] Side-by-side A/B report generator comparing two `run_id`s on the same commit.
-- [ ] Optional GitHub Actions CI checking `node --check`, `python3 -m py_compile`, and unit tests.
+- [ ] [#27](https://github.com/UnknownObject777/gstack-ui-qa/issues/27) Zero-dependency Node test suite (`node --test`) for `parseCliArgs`, `inferLocatorType`, `cmdStats` math, and `report-builder.mjs` HTML escaping.
+- [ ] [#30](https://github.com/UnknownObject777/gstack-ui-qa/issues/30) Side-by-side A/B report generator (`qa-driver.mjs compare`) comparing two or three `run_id`s on the same commit.
+- [ ] [#26](https://github.com/UnknownObject777/gstack-ui-qa/issues/26) GitHub Actions CI (`ubuntu-latest` + `windows-latest`) checking `node --check`, `python3 -m py_compile`, and `node --test`.
 
 ## Contributing
 
