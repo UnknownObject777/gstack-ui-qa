@@ -19,7 +19,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { showCallouts } from './callouts.mjs';
-import { buildReport } from './report-builder.mjs';
+import { buildReport, runImagePath } from './report-builder.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
@@ -573,12 +573,34 @@ function inferLocatorType(action, actionArgs) {
   return 'css';
 }
 
+function comparisonFields(flags, state) {
+  if (flags['figma-screenshot'] === undefined) {
+    if (flags['figma-spec-diff-count'] !== undefined) throw new Error('Use --figma-spec-diff-count with --figma-screenshot');
+    return {};
+  }
+  if (state.arm === 'dom_only') throw new Error('Figma screenshots are not permitted in dom_only');
+  const runDir = path.join(DATA_DIR, 'runs', state.run_id);
+  const reference = runImagePath(runDir, flags['figma-screenshot']);
+  if (!reference) throw new Error('--figma-screenshot must name an existing file inside the run directory');
+  const fields = { figma_screenshot: reference };
+  if (flags['figma-spec-diff-count'] !== undefined) {
+    const raw = flags['figma-spec-diff-count'];
+    const count = Number(raw);
+    if (typeof raw !== 'string' || !/^\d+$/.test(raw) || !Number.isSafeInteger(count)) {
+      throw new Error('--figma-spec-diff-count must be a non-negative integer');
+    }
+    fields.figma_spec_diff_count = count;
+  }
+  return fields;
+}
+
 function cmdStep(flags, multiArgs, positional) {
   const runId = flags.run;
   const action = flags.action;
   if (!runId || !action) throw new Error('Usage: step --run <run_id> --action <cmd> [--arg <v> ...] [--args-json "[...]"]');
 
   const state = loadRunState(runId);
+  const comparison = comparisonFields(flags, state);
   const browseBin = resolveBrowseBin();
   const arm = state.arm;
   const resolution = state.media_resolution;
@@ -680,6 +702,7 @@ function cmdStep(flags, multiArgs, positional) {
     screenshot_tiles: shotTiles,
     screenshot_bytes: shotBytes,
     screenshot_path: responsivePaths[0] || shot?.path || null,
+    ...comparison,
     probe_summary: probe?.dom?.summary || null,
     console_error_count: probe?.console_error_count || 0,
     http_error_count: probe?.http_error_count || 0,
@@ -780,6 +803,12 @@ function cmdFinding(flags) {
     throw new Error('Usage: finding --run <run_id> --source <dom_probe|vlm_visual|both> --category <func|i18n_hard|i18n_soft|layout_hard|aesthetic> --severity <high|medium|low> --title <text>');
   }
   const state = loadRunState(runId);
+  const comparison = comparisonFields(flags, state);
+  let screenshot = flags.screenshot || '';
+  if (comparison.figma_screenshot) {
+    screenshot = runImagePath(path.join(DATA_DIR, 'runs', runId), screenshot);
+    if (!screenshot) throw new Error('--screenshot must name an existing file inside the run directory for a comparison');
+  }
   state.finding_count = (state.finding_count || 0) + 1;
   const fid = `F${String(state.finding_count).padStart(2, '0')}`;
   saveRunState(state);
@@ -796,7 +825,8 @@ function cmdFinding(flags) {
     title: flags.title,
     detail: flags.detail || '',
     selector: flags.selector || '',
-    screenshot: flags.screenshot || '',
+    screenshot,
+    ...comparison,
   });
   console.log(JSON.stringify({ finding_id: fid, recorded: true, category: rec.category, severity: rec.severity }));
 }

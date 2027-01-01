@@ -71,6 +71,60 @@ function toRelImg(runDir, imgPath) {
   return 'file://' + imgPath;
 }
 
+// A comparison is portable only when both images live in the run directory.
+export function runImagePath(runDir, imagePath) {
+  if (typeof imagePath !== 'string' || !imagePath) return null;
+  const inside = (parent, child) => {
+    const rel = path.relative(parent, child);
+    return rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+  };
+  const full = path.resolve(runDir, imagePath);
+  if (!inside(runDir, full)) return null;
+  try {
+    const realRoot = fs.realpathSync(runDir);
+    const realFile = fs.realpathSync(full);
+    if (!inside(realRoot, realFile) || !fs.statSync(realFile).isFile()) return null;
+    return path.relative(realRoot, realFile).split(path.sep).join('/');
+  } catch {
+    return null;
+  }
+}
+
+function comparisonHtml(runDir, arm, event, liveImage) {
+  if (arm === 'dom_only' || event.arm === 'dom_only') return '';
+  const live = runImagePath(runDir, liveImage);
+  const reference = runImagePath(runDir, event.figma_screenshot);
+  if (!live || !reference) return '';
+  const url = (relative) => esc(relative.split('/').map(encodeURIComponent).join('/'));
+  const count = event.figma_spec_diff_count;
+  const summary = Number.isSafeInteger(count) && count >= 0
+    ? `<span class="submeta">${fmtInt(count)} design differences</span>` : '';
+  return `<div class="comparison" data-mode="side">
+    <div class="comparison-controls">
+      <label>Comparison
+        <select class="comparison-mode">
+          <option value="side">Side by side</option>
+          <option value="swipe">Swipe slider</option>
+          <option value="onion">Onion skin</option>
+        </select>
+      </label>
+      <label class="comparison-adjust" hidden>
+        <span class="comparison-adjust-label">Reveal Figma reference</span>
+        <input type="range" min="0" max="100" value="50">
+      </label>
+      ${summary}
+    </div>
+    <div class="comparison-images">
+      <figure class="comparison-live">
+        <figcaption>Live screenshot</figcaption><img src="${url(live)}" alt="Live screenshot">
+      </figure>
+      <figure class="comparison-reference">
+        <figcaption>Figma reference</figcaption><img src="${url(reference)}" alt="Figma reference">
+      </figure>
+    </div>
+  </div>`;
+}
+
 export function buildReport(dataDir, runId) {
   const runDir = path.join(dataDir, 'runs', runId);
   fs.mkdirSync(runDir, { recursive: true });
@@ -148,7 +202,7 @@ export function buildReport(dataDir, runId) {
               <h4>${esc(f.title)}</h4>
               ${f.detail ? `<p>${esc(f.detail)}</p>` : ''}
               ${f.selector ? `<div class="submeta">Selector: <code>${esc(f.selector)}</code></div>` : ''}
-              ${relImg ? `<div class="thumb"><a href="${esc(relImg)}" target="_blank"><img src="${esc(relImg)}" alt="${esc(f.finding_id)}"></a></div>` : ''}
+              ${comparisonHtml(runDir, startEv.arm, f, f.screenshot) || (relImg ? `<div class="thumb"><a href="${esc(relImg)}" target="_blank"><img src="${esc(relImg)}" alt="${esc(f.finding_id)}"></a></div>` : '')}
             </div>`;
         })
         .join('\n')
@@ -189,7 +243,7 @@ export function buildReport(dataDir, runId) {
                 </div>`
               : ''
           }
-          ${relImg ? `<div class="thumb"><a href="${esc(relImg)}" target="_blank"><img src="${esc(relImg)}" alt="step-${s.step_idx}"></a></div>` : ''}
+          ${comparisonHtml(runDir, startEv.arm, s, s.screenshot_path) || (relImg ? `<div class="thumb"><a href="${esc(relImg)}" target="_blank"><img src="${esc(relImg)}" alt="step-${s.step_idx}"></a></div>` : '')}
         </div>`;
     })
     .join('\n');
@@ -227,6 +281,24 @@ export function buildReport(dataDir, runId) {
   .probe-line { font-size:12px; color:#b6c2d9; margin-top:6px; font-family: ui-monospace, monospace; }
   .thumb { margin-top:10px; }
   .thumb img { max-width:100%; max-height:420px; border-radius:6px; border:1px solid var(--border); background:#000; }
+  .comparison { margin-top:10px; --comparison-position:50%; --comparison-opacity:.5; }
+  .comparison-controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:8px; }
+  .comparison-controls label { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; }
+  .comparison-controls [hidden] { display:none; }
+  .comparison-controls select { max-width:100%; color:var(--text); background:var(--card); padding:4px; }
+  .comparison-adjust input { max-width:100%; accent-color:var(--accent); }
+  .comparison-images { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .comparison-images figure { margin:0; min-width:0; }
+  .comparison-images figcaption { color:var(--muted); font-size:12px; }
+  .comparison-images img { display:block; width:100%; max-height:420px; object-fit:contain; background:#101319; }
+  .comparison:not([data-mode="side"]) .comparison-images { position:relative; grid-template-columns:minmax(0,1fr); aspect-ratio:16/9; max-height:420px; }
+  .comparison:not([data-mode="side"]) figure { position:absolute; inset:0; }
+  .comparison:not([data-mode="side"]) figcaption { display:none; }
+  .comparison:not([data-mode="side"]) img { height:100%; }
+  .comparison[data-mode="swipe"] .comparison-images { cursor:ew-resize; touch-action:pan-y; user-select:none; }
+  .comparison[data-mode="swipe"] .comparison-reference { clip-path:inset(0 calc(100% - var(--comparison-position)) 0 0); }
+  .comparison[data-mode="swipe"] .comparison-images::after { content:''; position:absolute; inset:0 auto 0 var(--comparison-position); width:2px; background:var(--accent); pointer-events:none; }
+  .comparison[data-mode="onion"] .comparison-reference { opacity:var(--comparison-opacity); }
   .err { background:#2a1215; color:#ff9b9b; padding:8px; border-radius:6px; overflow:auto; font-size:12px; }
   button { background:#242b3a; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; }
   button:hover { border-color:var(--accent); }
@@ -269,6 +341,38 @@ export function buildReport(dataDir, runId) {
   ${stepsHtml || '<div class="card muted">No steps logged.</div>'}
 </div>
 <script>
+for (const comparison of document.querySelectorAll('.comparison')) {
+  const mode = comparison.querySelector('.comparison-mode');
+  const adjustment = comparison.querySelector('.comparison-adjust');
+  const label = comparison.querySelector('.comparison-adjust-label');
+  const range = adjustment.querySelector('input');
+  const updatePosition = () => {
+    comparison.style.setProperty('--comparison-position', range.value + '%');
+    comparison.style.setProperty('--comparison-opacity', Number(range.value) / 100);
+  };
+  mode.addEventListener('change', () => {
+    comparison.dataset.mode = mode.value;
+    adjustment.hidden = mode.value === 'side';
+    label.textContent = mode.value === 'onion' ? 'Figma reference opacity' : 'Reveal Figma reference';
+  });
+  range.addEventListener('input', updatePosition);
+  const images = comparison.querySelector('.comparison-images');
+  const moveDivider = (event) => {
+    const rect = images.getBoundingClientRect();
+    range.value = Math.max(0, Math.min(100, Math.round(100 * (event.clientX - rect.left) / rect.width)));
+    updatePosition();
+  };
+  images.addEventListener('pointerdown', (event) => {
+    if (mode.value !== 'swipe' || event.button !== 0) return;
+    event.preventDefault();
+    images.setPointerCapture(event.pointerId);
+    moveDivider(event);
+  });
+  images.addEventListener('pointermove', (event) => {
+    if (mode.value === 'swipe' && images.hasPointerCapture(event.pointerId)) moveDivider(event);
+  });
+  updatePosition();
+}
 function copyCmd(cmd, btn) {
   navigator.clipboard.writeText(cmd).then(() => {
     const old = btn.textContent;
