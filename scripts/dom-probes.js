@@ -27,15 +27,55 @@
     return txt ? `${s} ("${txt}")` : s;
   };
 
-  const parseRgb = (color) => {
-    const m = color && color.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[\s,/]+([\d.]+))?\s*\)/i);
-    if (!m) return null;
-    return {
-      r: parseFloat(m[1]),
-      g: parseFloat(m[2]),
-      b: parseFloat(m[3]),
-      a: m[4] === undefined ? 1 : parseFloat(m[4]),
-    };
+  // Keep ordinary computed rgb()/rgba() values precise and cheap. Browsers
+  // resolve CSS Color 4 values through a detached sRGB canvas on demand.
+  const colorCache = new Map();
+  let colorContext;
+  const parseColor = (color) => {
+    if (!color) return null;
+    if (colorCache.has(color)) return colorCache.get(color);
+    const m = color.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[\s,/]+([\d.]+))?\s*\)$/i);
+    let parsed = null;
+    if (m) {
+      parsed = {
+        r: parseFloat(m[1]),
+        g: parseFloat(m[2]),
+        b: parseFloat(m[3]),
+        a: m[4] === undefined ? 1 : parseFloat(m[4]),
+      };
+    } else {
+      try {
+        if (colorContext === undefined) {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          colorContext = canvas.getContext('2d', { willReadFrequently: true });
+        }
+        if (colorContext) {
+          // An invalid fillStyle assignment silently preserves the old style.
+          // Two sentinels distinguish that behavior from legitimate colors.
+          colorContext.fillStyle = '#010203';
+          colorContext.fillStyle = color;
+          let valid = colorContext.fillStyle !== '#010203';
+          if (!valid) {
+            colorContext.fillStyle = '#040506';
+            colorContext.fillStyle = color;
+            valid = colorContext.fillStyle !== '#040506';
+          }
+          if (valid) {
+            colorContext.clearRect(0, 0, 1, 1);
+            colorContext.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = colorContext.getImageData(0, 0, 1, 1).data;
+            parsed = { r, g, b, a: a / 255 };
+          }
+        }
+      } catch {
+        // A denied/unavailable canvas or unsupported color is not a crash.
+        parsed = null;
+      }
+    }
+    if (parsed && !Object.values(parsed).every(Number.isFinite)) parsed = null;
+    colorCache.set(color, parsed);
+    return parsed;
   };
 
   const luminance = ({ r, g, b }) => {
@@ -55,13 +95,30 @@
   };
 
   const effectiveBg = (el) => {
+    const layers = [];
     let cur = el;
     while (cur && cur.nodeType === 1) {
-      const bg = parseRgb(window.getComputedStyle(cur).backgroundColor);
-      if (bg && bg.a >= 0.95) return bg;
+      const bg = parseColor(window.getComputedStyle(cur).backgroundColor);
+      // With an unknown layer we cannot reliably estimate the backdrop.
+      if (!bg) return null;
+      if (bg.a > 0) layers.push(bg);
+      // Opaque layers completely hide earlier backgrounds.
+      if (bg.a === 1) break;
       cur = cur.parentElement;
     }
-    return { r: 255, g: 255, b: 255, a: 1 };
+    // Composite solid background-color layers over the default white canvas,
+    // from the furthest ancestor to the element itself (source-over).
+    let out = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const bg = layers[i];
+      out = {
+        r: bg.r * bg.a + out.r * (1 - bg.a),
+        g: bg.g * bg.a + out.g * (1 - bg.a),
+        b: bg.b * bg.a + out.b * (1 - bg.a),
+        a: 1,
+      };
+    }
+    return out;
   };
 
   // 1. Page metadata
@@ -151,7 +208,7 @@
       directText.length > 0 &&
       (isInteractive || /^h[1-6]$/.test(tag) || tag === 'label' || tag === 'p')
     ) {
-      const fg = parseRgb(style.color);
+      const fg = parseColor(style.color);
       const bg = effectiveBg(el);
       if (fg && bg && fg.a >= 0.8) {
         const ratio = contrastRatio(fg, bg);
