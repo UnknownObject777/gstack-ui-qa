@@ -19,7 +19,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { showCallouts } from './callouts.mjs';
-import { buildReport, runImagePath } from './report-builder.mjs';
+import { assertValidRunId, buildReport, runImagePath } from './report-builder.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
@@ -47,6 +47,7 @@ function ensureDirs(runId = null) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(TMP_ROOT, { recursive: true });
   if (runId) {
+    assertValidRunId(runId);
     fs.mkdirSync(path.join(DATA_DIR, 'runs', runId), { recursive: true });
     fs.mkdirSync(path.join(TMP_ROOT, runId), { recursive: true });
   }
@@ -60,6 +61,7 @@ function appendTelemetry(eventObj) {
 }
 
 function runStatePath(runId) {
+  assertValidRunId(runId);
   return path.join(DATA_DIR, 'runs', runId, 'state.json');
 }
 
@@ -428,7 +430,7 @@ function cmdStart(flags) {
   const locale = flags.locale || 'default';
   const projectDir = flags['project-dir'] || process.cwd();
   const gitCommit = getGitCommit(projectDir);
-  const runId = flags['run-id'] || makeRunId();
+  const runId = assertValidRunId(flags['run-id'] || makeRunId());
   const browseBin = resolveBrowseBin();
 
   ensureDirs(runId);
@@ -761,6 +763,7 @@ function cmdAnnotate(flags) {
   if (typeof run !== 'string' || !/^[\w-][\w.-]*$/.test(run) || typeof flags.boxes !== 'string') {
     throw new Error('Usage: annotate --run <run_id> --boxes <json> [--color <hex>] [--pause-raf] [--out <name.png>]');
   }
+  assertValidRunId(run);
   const dir = path.dirname(runStatePath(run));
   if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('Expected a local run directory');
   const state = loadRunState(run);

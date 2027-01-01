@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildReport } from './report-builder.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { assertValidRunId, buildReport } from './report-builder.mjs';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR/cAAAAASUVORK5CYII=', 'base64');
 
@@ -90,4 +92,27 @@ test('comparison ignores references outside the active run, remote URLs, and dom
   const domReport = dom.report({ event: 'step', step_idx: 0, screenshot_path: domLive, figma_screenshot: domFig });
   assert.ok(!domReport.includes('class="comparison"'));
   assert.ok(!domReport.includes('src="figma.png"'));
+});
+
+test('run ids are validated before they are joined into a path', (t) => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-runid-'));
+  t.after(() => fs.rmSync(data, { recursive: true, force: true }));
+  for (const bad of ['', '.', '..', '../escape', 'a/b', 'a\\b', '/etc', 'a b', 'abc\n', null, 42]) {
+    assert.throws(() => assertValidRunId(bad), /Invalid run_id/);
+    assert.throws(() => buildReport(data, bad), /Invalid run_id/);
+  }
+  for (const good of ['qa-20261231-120000-ab12', 'my_run.1', 'my-run.1', '0']) {
+    assert.equal(assertValidRunId(good), good);
+  }
+  assert.deepEqual(fs.readdirSync(data), []);
+});
+
+test('report-builder CLI rejects a run id with path separators', (t) => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-runid-cli-'));
+  t.after(() => fs.rmSync(data, { recursive: true, force: true }));
+  const builder = fileURLToPath(new URL('./report-builder.mjs', import.meta.url));
+  const res = spawnSync(process.execPath, [builder, '--run', '../escape', '--data-dir', data], { encoding: 'utf8' });
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /Invalid run_id/);
+  assert.deepEqual(fs.readdirSync(data), []);
 });
