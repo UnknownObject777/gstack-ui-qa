@@ -18,6 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { buildComparison } from './compare-builder.mjs';
 import { showCallouts } from './callouts.mjs';
 import { buildReport, runImagePath } from './report-builder.mjs';
 
@@ -1052,10 +1053,11 @@ function cmdStats(flags) {
   }
 }
 
-function main() {
+async function main() {
   const [subcmd, ...rest] = process.argv.slice(2);
   if (!subcmd || subcmd === '--help' || subcmd === '-h') {
-    console.log(`Usage: qa-driver.mjs <start|step|probe|annotate|finding|finish|label|stats> [options]`);
+    console.log(`Usage: qa-driver.mjs <start|step|probe|annotate|finding|finish|label|stats|compare> [options]`);
+    console.log('  compare --runs <id_a>,<id_b>[,<id_c>] [--out <new.html>]');
     console.log('Use --annotate viewport on start or a screenshot step to label only the visible area.');
     process.exit(0);
   }
@@ -1085,6 +1087,9 @@ function main() {
     case 'label':
       cmdLabel(flags);
       break;
+    case 'compare':
+      console.log(JSON.stringify({ report_path: await buildComparison(DATA_DIR, flags.runs, flags.out) }));
+      break;
     case 'stats':
       cmdStats(flags);
       break;
@@ -1097,7 +1102,7 @@ function main() {
 const isMainModule =
   process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isMainModule) try {
-  main();
+  await main();
 } catch (err) {
   console.error(`[gstack-ui-qa] ${err.message}`);
   process.exit(1);

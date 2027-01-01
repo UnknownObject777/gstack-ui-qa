@@ -97,7 +97,12 @@ node "$DRIVER" finish --run <run_id> --status completed --summary "Walked landin
 # 5. Dogfood labeling & A/B stats
 node "$DRIVER" label --run <run_id> --finding F01 --verdict tp
 node "$DRIVER" stats
+
+# 6. Compare two or three specific runs (offline, leaves the original reports untouched)
+node "$DRIVER" compare --runs baseline,candidate --out comparison.html
 ```
+
+Without `--out`, `compare` writes `compare.html` under `QA_DATA_DIR` (the default is `data/`). Choose a new filename for another comparison. The report links to the individual local reports when available; keep the relative folder layout when moving them.
 
 Use the returned `screenshot_path` with `finding --screenshot`. The first rendered target
 is centered before measuring the boxes. Missing, invalid and offscreen selectors are
