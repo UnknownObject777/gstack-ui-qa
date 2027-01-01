@@ -63,12 +63,14 @@ function readTelemetry(dataDir) {
   return events;
 }
 
+function encodeRelUrl(relative) {
+  return relative.split('/').map(encodeURIComponent).join('/');
+}
+
 function toRelImg(runDir, imgPath) {
-  if (!imgPath) return null;
-  if (!fs.existsSync(imgPath)) return null;
-  const rel = path.relative(runDir, imgPath);
-  if (!rel.startsWith('..')) return rel.replace(/\\/g, '/');
-  return 'file://' + imgPath;
+  const relative = runImagePath(runDir, imgPath);
+  if (!relative) return null;
+  return encodeRelUrl(relative);
 }
 
 // A comparison is portable only when both images live in the run directory.
@@ -95,7 +97,7 @@ function comparisonHtml(runDir, arm, event, liveImage) {
   const live = runImagePath(runDir, liveImage);
   const reference = runImagePath(runDir, event.figma_screenshot);
   if (!live || !reference) return '';
-  const url = (relative) => esc(relative.split('/').map(encodeURIComponent).join('/'));
+  const url = (relative) => esc(encodeRelUrl(relative));
   const count = event.figma_spec_diff_count;
   const summary = Number.isSafeInteger(count) && count >= 0
     ? `<span class="submeta">${fmtInt(count)} design differences</span>` : '';
