@@ -618,7 +618,12 @@ function cmdStep(flags, multiArgs, positional) {
   let actRes = { ok: true, stdout: '', stderr: '', ms: 0 };
   let responsivePaths = [];
 
-  if (action === 'responsive') {
+  const captureMode = flags.capture || 'auto';
+  // Unlike other actions, browse responsive takes screenshots itself.
+  const skipResponsive = action === 'responsive' && (arm === 'dom_only' || captureMode === 'none');
+  if (skipResponsive) {
+    actRes.stdout = 'Skipped responsive screenshots because image capture is disabled.';
+  } else if (action === 'responsive') {
     const prefixTmp = path.join(TMP_ROOT, runId, `step-${String(stepIdx).padStart(2, '0')}-resp`);
     actRes = runBrowse(browseBin, ['responsive', prefixTmp]);
     for (const suffix of ['mobile', 'tablet', 'desktop']) {
@@ -638,7 +643,6 @@ function cmdStep(flags, multiArgs, positional) {
     stabilizePage(browseBin);
   }
 
-  const captureMode = flags.capture || 'auto';
   let wantSnap = false;
   let wantShot = false;
   let annotated = false;
@@ -733,7 +737,9 @@ function cmdStep(flags, multiArgs, positional) {
     out.snapshot = snap.text;
     out.axtree_stats = { pruned_chars: snap.pruned_chars, raw_chars: snap.raw_chars, interactive_nodes: snap.node_count };
   }
-  if (responsivePaths.length && arm !== 'dom_only') {
+  if (skipResponsive) {
+    out.screenshot_warning = actRes.stdout;
+  } else if (responsivePaths.length && arm !== 'dom_only') {
     out.screenshot_paths = responsivePaths;
     out.read_file_hint = `Inspect each path with read_file and ImageOptions={"MediaResolution":"${resolution}"}`;
   } else if (shot?.ok && arm !== 'dom_only') {
