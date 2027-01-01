@@ -85,6 +85,8 @@ node "$DRIVER" step --run <run_id> --action goto --arg "http://localhost:3000/pr
 
 # Optional: mark defects in the current viewport for a hybrid or vision_only run.
 node "$DRIVER" annotate --run <run_id> --boxes '[{"selector":"p.pricing-note","label":"F01"}]' --pause-raf --out F01.png
+# Or read the boxes JSON from a file, or from stdin with --boxes-file -
+node "$DRIVER" annotate --run <run_id> --boxes-file boxes.json --out F01.png
 
 # 3. Record verified finding (optional --screenshot links into report.html)
 node "$DRIVER" finding --run <run_id> --source both --category aesthetic --severity high \

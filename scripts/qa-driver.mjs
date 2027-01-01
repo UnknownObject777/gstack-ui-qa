@@ -758,14 +758,31 @@ function cmdProbe(flags) {
 
 function cmdAnnotate(flags) {
   const run = flags.run;
-  if (typeof run !== 'string' || !/^[\w-][\w.-]*$/.test(run) || typeof flags.boxes !== 'string') {
-    throw new Error('Usage: annotate --run <run_id> --boxes <json> [--color <hex>] [--pause-raf] [--out <name.png>]');
+  const hasBoxes = typeof flags.boxes === 'string';
+  const hasBoxesFile = typeof flags['boxes-file'] === 'string';
+  if (typeof run !== 'string' || !/^[\w-][\w.-]*$/.test(run) || hasBoxes === hasBoxesFile) {
+    throw new Error('Usage: annotate --run <run_id> (--boxes <json> | --boxes-file <path|->) [--color <hex>] [--pause-raf] [--out <name.png>]');
   }
   const dir = path.dirname(runStatePath(run));
   if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('Expected a local run directory');
   const state = loadRunState(run);
   if (!['hybrid', 'vision_only'].includes(state.arm)) throw new Error('Screenshots disabled for this arm');
-  const boxes = JSON.parse(flags.boxes);
+  let boxesText = flags.boxes;
+  if (hasBoxesFile) {
+    try {
+      boxesText = flags['boxes-file'] === '-'
+        ? fs.readFileSync(0, 'utf8')
+        : fs.readFileSync(path.resolve(flags['boxes-file']), 'utf8');
+    } catch {
+      throw new Error(`Cannot read boxes file: ${flags['boxes-file']}`);
+    }
+  }
+  let boxes;
+  try {
+    boxes = JSON.parse(boxesText);
+  } catch {
+    throw new Error(`Invalid JSON in ${hasBoxesFile ? '--boxes-file' : '--boxes'}`);
+  }
   const color = flags.color ?? '#ff3b30';
   const validColor = c => typeof c === 'string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(c);
   if (!validColor(color) || !Array.isArray(boxes) || !boxes.length || !boxes.every(b =>
