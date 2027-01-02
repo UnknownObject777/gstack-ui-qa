@@ -104,6 +104,25 @@ is centered before measuring the boxes. Missing, invalid and offscreen selectors
 listed in `unmatched`. Use a separate capture for distant targets. Set `--color` or
 a per-box `color` to a hex color. Existing PNGs are never overwritten.
 
+### Check styles before taking screenshots
+
+With the target page open in gstack browse, add a CSS `selector` to each
+normalized design node you want to check (for example, `"selector": "main h1"`).
+Use a unique selector because the first match wins. Nodes without selectors
+appear in `skipped`. The viewport is always checked.
+
+```bash
+node scripts/figma-diff.mjs design-spec.json --px 2 --color 0 --contrast 4.5
+```
+
+These defaults allow two pixels of variation and require exact RGBA channels
+and a minimum text contrast of 4.5. Contrast assumes solid opaque colors and
+skips unresolved transparency. Border color uses the top edge. Add
+`--strict-text` to compare optional node `text` against DOM text content.
+The JSON `findings` include source, category, severity and title for
+`qa-driver.mjs finding`. This standalone probe doesn't write to a run or
+read screenshots. Use it outside vision-only evaluations.
+
 ### Compare a live screenshot with a local Figma reference
 
 Place the reference PNG inside the active run directory (for example
